@@ -1,4 +1,11 @@
 // content.js
+let activeState = {
+  isDownloading: false,
+  text: "🚀 Native Extract to PC",
+  status: "idle",
+  title: "Video"
+};
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "getVideo") {
     const video = document.querySelector('video');
@@ -7,17 +14,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   
   if (request.action === "startNativeDownload") {
     sendResponse({ status: "started" });
+    activeState.title = request.title;
     downloadAndShipChunks(request.url);
+  }
+
+  // NEW: When the popup opens, it asks for this state to restore the UI
+  if (request.action === "getDownloadState") {
+    sendResponse(activeState);
   }
 });
 
 async function downloadAndShipChunks(m3u8Url) {
-  // FIXED: If the popup is closed, this safely ignores the error instead of crashing
+  // Update the memory bank every time a chunk finishes
   const report = (text, status = "running") => {
+     activeState.text = text;
+     activeState.status = status;
+     activeState.isDownloading = (status === "running");
+
      try { 
          chrome.runtime.sendMessage({ action: "downloadProgress", text: text, status: status }); 
      } catch (e) { 
-         // Popup closed? No problem, keep downloading silently.
+         // Popup closed? Keep downloading silently.
      }
   };
 
@@ -48,48 +65,38 @@ async function downloadAndShipChunks(m3u8Url) {
       return;
     }
 
-    console.log(`[PC-Bridge] Starting download of ${tsUrls.length} chunks...`);
-
-    // THE ARMOR: Download loop with Retry Logic
     for (let i = 0; i < tsUrls.length; i++) {
       report(`Shipping chunk ${i + 1}/${tsUrls.length}...`);
       
       let success = false;
-      // Try to download each chunk up to 5 times if the network drops
       for (let attempt = 1; attempt <= 5; attempt++) {
           try {
               const chunkRes = await fetch(tsUrls[i]);
               if (!chunkRes.ok) throw new Error(`HTTP Error ${chunkRes.status}`);
               const blob = await chunkRes.blob();
 
-              // Send chunk to your local Python server
               await fetch('http://localhost:5000/chunk', {
                   method: 'POST',
                   body: blob
               });
               
               success = true;
-              break; // Success! Move to the next chunk
-              
+              break; 
           } catch (err) {
-              console.warn(`[PC-Bridge] Chunk ${i + 1} failed. Retrying... (${attempt}/5)`);
-              await new Promise(r => setTimeout(r, 1500)); // Wait 1.5 seconds before retrying
+              await new Promise(r => setTimeout(r, 1500)); 
           }
-      }
-      
-      if (!success) {
-          console.error(`[PC-Bridge] Skipped chunk ${i + 1} after 5 failed attempts.`);
-          // It continues to the next chunk so the video doesn't completely freeze
       }
     }
 
     report("Stitching on PC...", "running");
-    await fetch('http://localhost:5000/done', { method: 'POST' });
+    await fetch('http://localhost:5000/done', { 
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: activeState.title })
+    });
     report("✅ Saved to D:\\ExtensionVideos", "done");
-    console.log("[PC-Bridge] ✅ Download completely finished!");
 
   } catch (err) {
-    console.error("Native Extractor Error:", err);
     report("❌ Error: See Page Console", "error");
   }
 }

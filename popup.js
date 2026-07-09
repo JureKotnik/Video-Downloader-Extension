@@ -1,15 +1,37 @@
 // popup.js
 const statusDiv = document.getElementById('result');
 
-document.getElementById('downloadBtn').addEventListener('click', async () => {
+// 1. GLOBAL LISTENER: Catch live updates if a download is already running
+chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.action === "downloadProgress") {
+        const activeBtn = document.getElementById('hls-download-btn');
+        if (activeBtn) {
+            activeBtn.innerText = msg.text;
+            if (msg.status === "done") {
+                activeBtn.style.backgroundColor = "green";
+                activeBtn.disabled = false;
+            } else if (msg.status === "error") {
+                activeBtn.style.backgroundColor = "red";
+                activeBtn.disabled = false;
+            } else {
+                activeBtn.disabled = true;
+            }
+        }
+    }
+});
+
+// 2. The main logic
+async function scanForVideos() {
   statusDiv.innerHTML = "Filtering streams...";
   
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const rawTitle = tab ? tab.title : "Video_Download";
+  if (!tab) return;
+  
+  const rawTitle = tab.title || "Video_Download";
   const sanitizedTitle = rawTitle.replace(/[\/\?<>\\:\*\|":]/g, "").trim();
 
   chrome.runtime.sendMessage({ action: "getDetectedVideos" }, (response) => {
-    if (response && response.videos.length > 0) {
+    if (response && response.videos && response.videos.length > 0) {
       statusDiv.innerHTML = `<h4 style="margin-bottom: 10px;">Target: ${sanitizedTitle}</h4>`;
       
       response.videos.forEach((video) => {
@@ -37,7 +59,7 @@ document.getElementById('downloadBtn').addEventListener('click', async () => {
         else if (video.type === 'm3u8') {
           streamDiv.innerHTML = `<strong>📁 HLS Video Playlist</strong><br><span style="font-size: 10px; color: gray;">${shortUrl}</span><br>`;
           const sendBtn = document.createElement('button');
-          sendBtn.innerText = "🚀 Native Extract to PC";
+          sendBtn.id = 'hls-download-btn'; // Target ID for the global listener
           sendBtn.style.marginTop = "5px";
           sendBtn.style.cursor = "pointer";
           sendBtn.style.backgroundColor = "#4CAF50"; 
@@ -45,35 +67,26 @@ document.getElementById('downloadBtn').addEventListener('click', async () => {
           sendBtn.style.border = "none";
           sendBtn.style.padding = "5px 10px";
           
+          // 3. SYNCHRONIZATION: Ask content.js for its exact current state
+          chrome.tabs.sendMessage(tab.id, { action: "getDownloadState" }, (state) => {
+              if (!chrome.runtime.lastError && state) {
+                  sendBtn.innerText = state.text;
+                  if (state.isDownloading) {
+                      sendBtn.disabled = true;
+                  } else if (state.status === "done") {
+                      sendBtn.style.backgroundColor = "green";
+                  } else if (state.status === "error") {
+                      sendBtn.style.backgroundColor = "red";
+                  }
+              }
+          });
+
+            // Only trigger a new download if clicked
           sendBtn.addEventListener('click', () => {
             sendBtn.disabled = true;
             sendBtn.innerText = "Connecting to page...";
-            
-            // 1. Send the command to content.js on the active tab
-            chrome.tabs.sendMessage(tab.id, {
-                action: "startNativeDownload",
-                url: video.url
-            }, (response) => {
-                if (chrome.runtime.lastError) {
-                    sendBtn.innerText = "❌ Reload Page & Try Again";
-                    sendBtn.style.backgroundColor = "red";
-                }
-            });
-
-            // 2. Listen for the live progress updates coming back from content.js
-            const progressListener = (msg) => {
-                if (msg.action === "downloadProgress") {
-                    sendBtn.innerText = msg.text;
-                    if (msg.status === "done") {
-                        sendBtn.style.backgroundColor = "green";
-                        chrome.runtime.onMessage.removeListener(progressListener);
-                    } else if (msg.status === "error") {
-                        sendBtn.style.backgroundColor = "red";
-                        chrome.runtime.onMessage.removeListener(progressListener);
-                    }
-                }
-            };
-            chrome.runtime.onMessage.addListener(progressListener);
+            // NEW: Pass the sanitizedTitle down to the content script
+            chrome.tabs.sendMessage(tab.id, { action: "startNativeDownload", url: video.url, title: sanitizedTitle });
           });
           
           streamDiv.appendChild(sendBtn);
@@ -85,4 +98,10 @@ document.getElementById('downloadBtn').addEventListener('click', async () => {
       statusDiv.innerText = "No large media files detected yet. Let the video play for a moment and retry.";
     }
   });
-});
+}
+
+// 4. AUTO-LOAD: Scan immediately when the extension icon is clicked
+document.addEventListener('DOMContentLoaded', scanForVideos);
+
+// Keep the button wired just in case you want to manually refresh the list
+document.getElementById('downloadBtn').addEventListener('click', scanForVideos);
