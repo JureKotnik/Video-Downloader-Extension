@@ -125,7 +125,7 @@ async function downloadAndShipChunks(m3u8Url, title) {
             let statsText = `${speedMBps.toFixed(1)} MB/s | ${downloadedMB.toFixed(1)} / ~${estimatedTotalMB.toFixed(0)} MB`;
             let currentPercent = Math.round((chunksProcessed / tsUrls.length) * 100);
             
-            report(`Downloading chunks...`, currentPercent, "running", statsText);
+            report(`Downloading video...`, currentPercent, "running", statsText);
         }
 
         if (!hasError) {

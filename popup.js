@@ -29,7 +29,7 @@ function renderProgressBar(state) {
     if (state.status === "error") barColor = "#f44336"; // Red on error
 
     let html = `
-        <h4 style="margin:0 0 10px 0; color:${barColor};">📥 PC Downloader</h4>
+        <h4 style="margin:0 0 10px 0; color:${barColor};">Downloading:</h4>
         <div style="background: #2d2d2d; padding: 15px; border-radius: 8px; border: 1px solid #444; color: white;">
             <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;">
                 <span>${state.text}</span>
