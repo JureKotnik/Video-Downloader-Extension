@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Universal Video Hunter",
+  "name": "Video Downloader",
   "version": "1.0",
   "permissions": ["webRequest", "scripting", "downloads"],
   "host_permissions": ["<all_urls>"],

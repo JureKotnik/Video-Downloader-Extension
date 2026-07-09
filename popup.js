@@ -99,9 +99,9 @@ async function scanForVideos(tab) {
                     });
                     streamDiv.appendChild(dlBtn);
                 } else if (video.type === 'm3u8') {
-                    streamDiv.innerHTML = `<strong>📁 HLS Video Playlist</strong><br><span style="font-size: 10px; color: gray;">${shortUrl}</span><br>`;
+                    streamDiv.innerHTML = `<strong>Available videos:</strong><br><span style="font-size: 10px; color: gray;">${shortUrl}</span><br>`;
                     const sendBtn = document.createElement('button');
-                    sendBtn.innerText = "🚀 Extract Native Stream";
+                    sendBtn.innerText = "Download video:";
                     sendBtn.style.marginTop = "5px";
                     sendBtn.style.cursor = "pointer";
                     sendBtn.style.backgroundColor = "#4CAF50"; 
